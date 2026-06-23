@@ -25,6 +25,7 @@ button, #download {
   background: #c6ff3a; color: #10130a; cursor: pointer; text-decoration: none;
 }
 button:disabled { opacity: .5; cursor: default; }
+.hint { margin: -4px 0 4px; font-size: .78rem; color: #9aa0a6; }
 .status { text-align: center; min-height: 1.2em; color: #9aa0a6; }
 #resultBox img { width: 100%; border-radius: 12px; margin-top: 8px; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }

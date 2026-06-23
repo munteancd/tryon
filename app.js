@@ -1,8 +1,17 @@
 const ENDPOINT = "https://munteancd--catvton-web.modal.run/tryon";
 const MAX_SIDE = 1024; // longest edge sent to the server
+const PERSON_KEY = "tryon_person"; // remembered person photo (base64 jpeg)
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
+
+// --- request state ---
+// personB64: base64 jpeg of the person (uploaded or remembered)
+// clothB64 : base64 jpeg of the garment (uploaded or shared)
+// clothUrl : a pasted image URL (server downloads it) — mutually exclusive with clothB64
+let personB64 = null;
+let clothB64 = null;
+let clothUrl = null;
 
 // --- password (stored in localStorage, prompted once) ---
 function getPassword() {
@@ -19,12 +28,11 @@ function getPassword() {
   });
 }
 
-// --- read a file, downscale, return base64 (no data: prefix) ---
-// Load via <img> (not createImageBitmap): the <img> decoder supports more
-// formats on mobile (notably AVIF on Android), where createImageBitmap throws
-// "The source image could not be decoded". <img> also applies EXIF orientation.
-async function fileToB64(file) {
-  const url = URL.createObjectURL(file);
+// --- decode a Blob/File via <img>, downscale, return base64 jpeg (no data: prefix) ---
+// <img> decodes more formats than createImageBitmap on mobile (notably AVIF on
+// Android) and applies EXIF orientation.
+async function blobToB64(blob) {
+  const url = URL.createObjectURL(blob);
   try {
     const img = await new Promise((resolve, reject) => {
       const im = new Image();
@@ -39,36 +47,64 @@ async function fileToB64(file) {
     const canvas = document.createElement("canvas");
     canvas.width = width; canvas.height = height;
     canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-    return dataUrl.split(",")[1];
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-// --- preview thumbnails ---
-function wirePreview(inputId, imgId) {
-  $(inputId).addEventListener("change", (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const img = $(imgId);
-    img.src = URL.createObjectURL(f);
-    img.hidden = false;
-  });
+function showPreview(imgId, src) {
+  const img = $(imgId);
+  img.src = src;
+  img.hidden = false;
 }
-wirePreview("person", "personPrev");
-wirePreview("cloth", "clothPrev");
 
 function setStatus(msg) {
   statusEl.textContent = msg || "";
   statusEl.hidden = !msg;
 }
 
-async function postTryon(personB64, clothB64, category, password) {
+// --- person: convert, preview, and remember on this device ---
+async function setPerson(blob) {
+  personB64 = await blobToB64(blob);
+  showPreview("personPrev", "data:image/jpeg;base64," + personB64);
+  try { localStorage.setItem(PERSON_KEY, personB64); } catch (_) {}
+}
+
+// --- garment from a file/blob (upload or Android share) ---
+async function setClothFromBlob(blob) {
+  clothB64 = await blobToB64(blob);
+  clothUrl = null;
+  $("clothUrl").value = "";
+  showPreview("clothPrev", "data:image/jpeg;base64," + clothB64);
+}
+
+// --- garment from a pasted URL (server downloads it) ---
+function setClothFromUrl(url) {
+  clothUrl = url.trim() || null;
+  if (clothUrl) {
+    clothB64 = null;
+    $("cloth").value = "";
+    showPreview("clothPrev", clothUrl); // <img> can display cross-origin
+  }
+}
+
+// --- wire inputs ---
+$("person").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (f) setPerson(f).catch((err) => setStatus(err.message));
+});
+$("cloth").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (f) setClothFromBlob(f).catch((err) => setStatus(err.message));
+});
+$("clothUrl").addEventListener("change", (e) => setClothFromUrl(e.target.value));
+
+async function postTryon(payloadImages, category, password) {
   const res = await fetch(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ person: personB64, cloth: clothB64, category, password }),
+    body: JSON.stringify({ ...payloadImages, category, password }),
   });
   if (res.status === 401) throw new Error("Parolă incorectă");
   if (!res.ok) throw new Error("Eroare server (" + res.status + ")");
@@ -77,26 +113,26 @@ async function postTryon(personB64, clothB64, category, password) {
 }
 
 $("go").addEventListener("click", async () => {
-  const personFile = $("person").files[0];
-  const clothFile = $("cloth").files[0];
-  if (!personFile || !clothFile) { setStatus("Pune ambele poze."); return; }
+  if (!personB64) { setStatus("Pune o poză cu tine."); return; }
+  if (!clothB64 && !clothUrl) { setStatus("Pune o haină (poză sau link)."); return; }
 
   const password = await getPassword();
   if (!password) { setStatus("Ai nevoie de parolă."); return; }
 
+  const images = { person: personB64 };
+  if (clothB64) images.cloth = clothB64; else images.cloth_url = clothUrl;
+  const category = $("category").value;
+
   $("go").disabled = true;
   setStatus("Se pornește motorul, prima dată durează ~30-60s…");
   try {
-    const [p, c] = await Promise.all([fileToB64(personFile), fileToB64(clothFile)]);
-    const category = $("category").value;
     let url;
     try {
-      url = await postTryon(p, c, category, password);
+      url = await postTryon(images, category, password);
     } catch (e) {
       if (e.message.includes("incorectă")) { localStorage.removeItem("tryon_pw"); throw e; }
-      // one automatic retry for transient cold-start / stream errors
       setStatus("Reîncerc…");
-      url = await postTryon(p, c, category, password);
+      url = await postTryon(images, category, password); // one retry for cold-start
     }
     $("result").src = url;
     $("download").href = url;
@@ -109,11 +145,33 @@ $("go").addEventListener("click", async () => {
   }
 });
 
-// "Altă haină" — keep person photo, reset garment + result
+// "Altă haină" — keep person, reset garment + result
 $("again").addEventListener("click", () => {
-  $("cloth").value = ""; $("clothPrev").hidden = true;
+  clothB64 = null; clothUrl = null;
+  $("cloth").value = ""; $("clothUrl").value = ""; $("clothPrev").hidden = true;
   $("resultBox").hidden = true;
 });
+
+// --- on load: restore remembered person, and pick up an Android-shared image ---
+(async () => {
+  const remembered = localStorage.getItem(PERSON_KEY);
+  if (remembered) {
+    personB64 = remembered;
+    showPreview("personPrev", "data:image/jpeg;base64," + remembered);
+  }
+  if (new URLSearchParams(location.search).has("shared")) {
+    try {
+      const cache = await caches.open("tryon-share");
+      const resp = await cache.match("shared-image");
+      if (resp) {
+        await setClothFromBlob(await resp.blob());
+        await cache.delete("shared-image");
+        setStatus("Haina partajată e gata — apasă „Îmbracă-mă”.");
+      }
+    } catch (_) {}
+    history.replaceState({}, "", "./");
+  }
+})();
 
 // register service worker
 if ("serviceWorker" in navigator) {
