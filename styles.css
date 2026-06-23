@@ -1,0 +1,33 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: system-ui, sans-serif;
+  background: #111418; color: #e8eaed;
+  display: flex; justify-content: center;
+}
+main { width: 100%; max-width: 480px; padding: 16px 16px 48px; }
+h1 { text-align: center; font-size: 1.4rem; }
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.slot {
+  display: flex; flex-direction: column; gap: 6px;
+  background: #1b1f24; border: 1px solid #2a2f36; border-radius: 12px; padding: 10px;
+  font-size: .85rem;
+}
+.slot img { width: 100%; border-radius: 8px; aspect-ratio: 3/4; object-fit: cover; }
+.row { display: flex; flex-direction: column; gap: 6px; margin: 16px 0; font-size: .9rem; }
+select, input[type=password] {
+  padding: 10px; border-radius: 8px; border: 1px solid #2a2f36;
+  background: #1b1f24; color: inherit; font-size: 1rem;
+}
+button, #download {
+  display: block; width: 100%; text-align: center; padding: 14px;
+  border: 0; border-radius: 12px; font-size: 1rem; font-weight: 600;
+  background: #c6ff3a; color: #10130a; cursor: pointer; text-decoration: none;
+}
+button:disabled { opacity: .5; cursor: default; }
+.status { text-align: center; min-height: 1.2em; color: #9aa0a6; }
+#resultBox img { width: 100%; border-radius: 12px; margin-top: 8px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+#again { background: #2a2f36; color: #e8eaed; }
+dialog { background: #1b1f24; color: #e8eaed; border: 1px solid #2a2f36; border-radius: 12px; }
+dialog menu { padding: 0; margin: 12px 0 0; }
