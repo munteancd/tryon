@@ -1,4 +1,4 @@
-const CACHE = "tryon-v1"; // bump on every change
+const CACHE = "tryon-v2"; // bump on every change
 const SHELL = [
   "./index.html", "./app.js", "./styles.css", "./manifest.webmanifest",
 ];

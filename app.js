@@ -20,17 +20,30 @@ function getPassword() {
 }
 
 // --- read a file, downscale, return base64 (no data: prefix) ---
+// Load via <img> (not createImageBitmap): the <img> decoder supports more
+// formats on mobile (notably AVIF on Android), where createImageBitmap throws
+// "The source image could not be decoded". <img> also applies EXIF orientation.
 async function fileToB64(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  let { width, height } = bmp;
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-  width = Math.round(width * scale);
-  height = Math.round(height * scale);
-  const canvas = document.createElement("canvas");
-  canvas.width = width; canvas.height = height;
-  canvas.getContext("2d").drawImage(bmp, 0, 0, width, height);
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-  return dataUrl.split(",")[1];
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error("Nu pot citi imaginea (format neacceptat)."));
+      im.src = url;
+    });
+    let width = img.naturalWidth, height = img.naturalHeight;
+    const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+    width = Math.round(width * scale);
+    height = Math.round(height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    return dataUrl.split(",")[1];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 // --- preview thumbnails ---
